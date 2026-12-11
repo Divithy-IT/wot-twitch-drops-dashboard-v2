@@ -1,0 +1,41 @@
+name: wot-drops-v2
+services:
+  miner:
+    # Vendored miner + local-browser OAuth handoff; base pinned in Dockerfile.
+    image: wot-twitch-drops-dashboard-v2:2.0.0
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8768:5800"
+      - "127.0.0.1:8769:5801"
+    environment:
+      USER_ID: "1000"
+      GROUP_ID: "1000"
+      UMASK: "0077"
+      TZ: Europe/Warsaw
+      DARK_MODE: "1"
+      KEEP_APP_RUNNING: "1"
+      DISPLAY_WIDTH: "1360"
+      DISPLAY_HEIGHT: "900"
+      WEB_AUDIO: "0"
+      PUBLIC_ORIGIN: https://lemanczyk-it.pl
+    volumes:
+      - ./data/config:/config
+      - ./data/cache:/cache
+    mem_limit: 512m
+    cpus: 0.75
+    pids_limit: 256
+    shm_size: 128m
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:5800/ && wget -q -O /dev/null http://127.0.0.1:5801/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"

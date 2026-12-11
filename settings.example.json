@@ -1,0 +1,10 @@
+{
+  "language": "Polski",
+  "dark_mode": true,
+  "priority": ["World of Tanks"],
+  "priority_mode": {"__type": "PriorityMode", "data": 0},
+  "exclude": {"__type": "set", "data": []},
+  "autostart_tray": false,
+  "tray_notifications": false,
+  "enable_badges_emotes": false
+}

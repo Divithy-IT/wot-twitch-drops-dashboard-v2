@@ -1,0 +1,4 @@
+aiohttp==3.12.15
+Pillow==11.3.0
+validators==0.35.0
+truststore==0.10.4

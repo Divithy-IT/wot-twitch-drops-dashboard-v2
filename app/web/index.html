@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="pl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>World of Tanks — Dropy v2</title><link rel="stylesheet" href="style.css"><script src="app.js" defer></script></head>
+<body><main>
+<p class="eyebrow">WORLD OF TANKS · TWITCH DROPS</p>
+<h1>Dropy <span>v2</span></h1>
+<p class="lead">Połącz konto Twitch, a następnie sprawdź kampanie i postęp w panelu.</p>
+<div class="status" role="status" id="status">Sprawdzam połączenie…</div>
+<section id="login" hidden>
+<h2>Połącz Twitch</h2>
+<ol><li>Kliknij „Zaloguj przez Twitch”. Otworzy się oficjalna strona Twitcha w nowej karcie. Zaloguj się tam i zatwierdź dostęp.</li><li>Po powrocie na stronę Twitcha skopiuj <strong>cały adres z paska przeglądarki</strong>. Powinien zaczynać się od <code>https://www.twitch.tv/#access_token=</code>.</li><li>Wklej ten adres poniżej i kliknij „Połącz konto”.</li></ol>
+<a id="authorize" class="button twitch" href="#" target="_blank" rel="noopener noreferrer">Zaloguj przez Twitch ↗</a>
+<form id="callback-form" autocomplete="off"><label for="callback">Pełny adres po zatwierdzeniu dostępu</label><input id="callback" type="password" autocomplete="off" spellcheck="false" maxlength="8192" required placeholder="https://www.twitch.tv/#access_token=…"><button type="submit">Połącz konto</button></form>
+<p class="note">Ten adres daje dostęp do konta. Wklej go wyłącznie tutaj. Nie wysyłaj go przez czat i nie pokazuj na zrzutach ekranu.</p>
+</section>
+<section><h2>Kampanie i nagrody</h2><p>Miner jest ustawiony wyłącznie na World of Tanks. Konto Twitch musi być połączone z Twoim kontem Wargaming.</p><div class="actions"><a class="button" href="panel/">Otwórz panel minera</a><a href="https://www.twitch.tv/drops/inventory" target="_blank" rel="noopener noreferrer">Ekwipunek Twitch ↗</a><a href="https://www.twitch.tv/drops/campaigns" target="_blank" rel="noopener noreferrer">Kampanie ↗</a></div><p class="note">Połączenie konta nie potwierdza jeszcze naliczania. Sprawdź aktywną kampanię WoT i wzrost postępu w panelu.</p></section>
+<p id="message" role="alert"></p><footer>Nieoficjalna aplikacja · Twitch Drops Miner · Divithy-IT</footer>
+</main></body></html>

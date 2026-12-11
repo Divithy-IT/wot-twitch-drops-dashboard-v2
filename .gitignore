@@ -1,0 +1,10 @@
+data/
+backups/
+.env
+*.jar
+*.log
+*.new
+*credentials*
+*access.txt
+__pycache__/
+*.pyc

@@ -430,6 +430,9 @@ class _AuthState:
         self._logged_in.set()
 
 
+WOT_CHANNEL_ID = 182560660
+
+
 class Twitch:
     def __init__(self, settings: Settings):
         self.settings: Settings = settings
@@ -733,35 +736,13 @@ class Twitch:
                     self.change_state(State.IDLE)
             elif self._state is State.CHANNELS_FETCH:
                 self.gui.status.update(_("gui", "status", "gathering"))
-                # start with all current channels, clear the memory and GUI
-                new_channels: set[Channel] = set(channels.values())
+                # This deployment tracks only the official World of Tanks broadcaster.
+                # Retain it when offline so it receives the ordinary stream state updates.
+                official = Channel(self, id=WOT_CHANNEL_ID, login="worldoftanks", display_name="WorldofTanks")
                 channels.clear()
                 self.gui.channels.clear()
-                # gather and add ACL channels from campaigns
-                # NOTE: we consider only campaigns that can be progressed
-                # NOTE: we use another set so that we can set them online separately
-                no_acl: set[Game] = set()
-                acl_channels: set[Channel] = set()
-                next_hour = datetime.now(timezone.utc) + timedelta(hours=1)
-                for campaign in self.inventory:
-                    if (
-                        campaign.game in self.wanted_games
-                        and campaign.can_earn_within(next_hour)
-                    ):
-                        if campaign.allowed_channels:
-                            acl_channels.update(campaign.allowed_channels)
-                        else:
-                            no_acl.add(campaign.game)
-                # remove all ACL channels that already exist from the other set
-                acl_channels.difference_update(new_channels)
-                # use the other set to set them online if possible
-                await self.bulk_check_online(acl_channels)
-                # finally, add them as new channels
-                new_channels.update(acl_channels)
-                for game in no_acl:
-                    # for every campaign without an ACL, for it's game,
-                    # add a list of live channels with drops enabled
-                    new_channels.update(await self.get_live_streams(game, drops_enabled=True))
+                new_channels = {official}
+                await self.bulk_check_online(new_channels)
                 # sort them descending by viewers, by priority and by game priority
                 # NOTE: Viewers sort also ensures ONLINE channels are sorted to the top
                 # NOTE: We can drop using the set now, because there's no more channels being added
@@ -830,8 +811,6 @@ class Twitch:
                         break
                 self.change_state(State.CHANNEL_SWITCH)
                 del (
-                    no_acl,
-                    acl_channels,
                     new_channels,
                     to_add_topics,
                     ordered_channels,
@@ -994,7 +973,7 @@ class Twitch:
         Determines if the given channel qualifies as a watching candidate.
         """
         # exit early if stream is offline
-        if not channel.online:
+        if channel.id != WOT_CHANNEL_ID or not channel.online:
             return False
         for campaign in self.inventory:
             if (

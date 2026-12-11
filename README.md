@@ -8,7 +8,7 @@ Wersja v2 projektu [wot-twitch-drops-dashboard](https://github.com/Divithy-IT/wo
 
 Stary adres `https://gry.lemanczyk-it.pl/wot/` przekierowuje na nową stronę.
 
-Silnik pochodzi z [Davixk/TwitchDropsMiner](https://github.com/Davixk/TwitchDropsMiner), wskazywanego przez [twitchdropsminer.com](https://twitchdropsminer.com/), na bazie [DevilXD/TwitchDropsMiner](https://github.com/DevilXD/TwitchDropsMiner). Kod źródłowy zachowano w `vendor/twitchdropsminer/` wraz z licencją MIT, bez zmian. Commit: `e0517104cecefd6c89b8fbbdfb56362a515517a9`. Nasz kod w `app/` dodaje polską stronę i zastępuje wycofane logowanie kodem urządzenia autoryzacją OAuth w lokalnej przeglądarce.
+Silnik pochodzi z [Davixk/TwitchDropsMiner](https://github.com/Davixk/TwitchDropsMiner), wskazywanego przez [twitchdropsminer.com](https://twitchdropsminer.com/), na bazie [DevilXD/TwitchDropsMiner](https://github.com/DevilXD/TwitchDropsMiner). Kod źródłowy zachowano w `vendor/twitchdropsminer/` wraz z licencją MIT i lokalnym ograniczeniem listy kanałów. Commit: `e0517104cecefd6c89b8fbbdfb56362a515517a9`. Nasz kod w `app/` dodaje polską stronę i zastępuje wycofane logowanie kodem urządzenia autoryzacją OAuth w lokalnej przeglądarce.
 
 ## Połączenie konta Twitch
 
@@ -78,6 +78,6 @@ bash -n scripts/init.sh scripts/backup.sh
 
 ## Transmisja z priorytetem oficjalnego kanału
 
-Przycisk „Oglądaj transmisję WoT” otwiera widok `/world-of-tanks-dropy/kanal/`. Otwarta strona pokazuje transmisję WorldofTanks, a podczas przerwy oficjalnego kanału wybiera Dakillzora, jeśli gra w World of Tanks. Na małych ekranach wyświetla link do wybranego kanału. Wybór dotyczy odtwarzacza na stronie. Miner na VPS zachowuje własny wybór kanału.
+Przycisk „Oglądaj transmisję WoT” otwiera widok `/world-of-tanks-dropy/kanal/`. Strona i miner obsługują wyłącznie oficjalny kanał WorldofTanks (ID 182560660). Podczas jego przerw czekają. Na małych ekranach strona wyświetla link do transmisji.
 
-Na VPS jednostki z katalogu `ops/` sprawdzają oba kanały co około 30 sekund przez Twitch Helix. Jednostka używa systemowego użytkownika `wot-channel-status` i pliku `/etc/wot-channel-status.env` z wartościami `TWITCH_CLIENT_ID` i `TWITCH_CLIENT_SECRET` własnej aplikacji Twitch. Nginx udostępnia wyłącznie wynik w `status.json`.
+Na VPS jednostki z katalogu `ops/` sprawdzają oficjalny kanał co około 30 sekund przez Twitch Helix. Jednostka używa systemowego użytkownika `wot-channel-status` i pliku `/etc/wot-channel-status.env` z wartościami `TWITCH_CLIENT_ID` i `TWITCH_CLIENT_SECRET` własnej aplikacji Twitch. Nginx udostępnia wyłącznie wynik w `status.json`.

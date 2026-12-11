@@ -19,7 +19,7 @@ https://twitchdropsminer.com/ wskazuje fork https://github.com/Davixk/TwitchDrop
 
 ## Rozwiązanie v2
 
-Własny niewielki launcher uruchamia zachowany kod źródłowy silnika. W czasie wykonania zastępuje `_AuthState._oauth_login` przekazaniem sesji z lokalnej przeglądarki. Po powrocie ze standardowej walidacji sesji aktualizuje status strony. Pliki źródłowe w `vendor/` pozostają bez zmian. Nie dodano przeglądarki ani automatycznego wpisywania hasła na VPS.
+Własny niewielki launcher uruchamia zachowany kod źródłowy silnika. W czasie wykonania zastępuje `_AuthState._oauth_login` przekazaniem sesji z lokalnej przeglądarki. Po powrocie ze standardowej walidacji sesji aktualizuje status strony. Lokalna konfiguracja silnika ogranicza listę obserwowanych kanałów do WorldofTanks. Nie dodano przeglądarki ani automatycznego wpisywania hasła na VPS.
 
 Używany jest oficjalny endpoint `https://id.twitch.tv/oauth2/authorize`, dotychczasowy klient Android i zarejestrowany adres powrotny `https://www.twitch.tv/`. Właściciel konta loguje się na Twitch we własnej przeglądarce, zatwierdza dostęp i przekazuje adres powrotny przez prywatny formularz HTTPS. Jest to mechanizm implicit grant opisany w [PR #1205](https://github.com/DevilXD/TwitchDropsMiner/pull/1205), a nie zmiana mechanizmu naliczania nagród. PR został zamknięty; upstream wybrał integrację przeglądarki. Nasze rozwiązanie jest osobną, lokalnie utrzymywaną adaptacją dla tego VPS.
 

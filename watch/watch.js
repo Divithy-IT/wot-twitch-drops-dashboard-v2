@@ -2,7 +2,7 @@ const statusLine = document.querySelector('#status');
 const player = document.querySelector('#player');
 const direct = document.querySelector('#direct');
 const smallScreen = matchMedia('(max-width: 439px)');
-const labels = {worldoftanks: 'World of Tanks', dakillzor: 'Dakillzor'};
+const labels = {worldoftanks: 'World of Tanks'};
 let current;
 
 function show(channel, status) {

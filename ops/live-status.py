@@ -1,4 +1,4 @@
-"""Publish only the two channels' live status, using a Helix app token."""
+"""Publish only the official World of Tanks channel's live status, using a Helix app token."""
 import json
 import os
 import time
@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib import parse, request
 from urllib.error import HTTPError
 
-links = ("worldoftanks", "dakillzor")
+official_login = "worldoftanks"
 public = Path("/var/lib/wot-channel-status")
 token_path = Path("/run/wot-channel-status/token")
 client_id = os.environ["TWITCH_CLIENT_ID"]
@@ -25,7 +25,7 @@ def app_token():
 
 
 def channels(token):
-    query = parse.urlencode({"user_login": links}, doseq=True)
+    query = parse.urlencode({"user_login": official_login})
     req = request.Request("https://api.twitch.tv/helix/streams?" + query, headers={
         "Client-Id": client_id, "Authorization": "Bearer " + token,
     })
@@ -41,11 +41,7 @@ except HTTPError as exc:
         raise
     streams = channels(app_token())
 
-selected = None
-if "worldoftanks" in streams:
-    selected = "worldoftanks"
-elif streams.get("dakillzor") == "World of Tanks":
-    selected = "dakillzor"
+selected = official_login if official_login in streams else None
 
 pending = public / "status.new"
 pending.write_text(json.dumps({"channel": selected, "checked": int(time.time())}))

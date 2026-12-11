@@ -75,3 +75,9 @@ bash -n scripts/init.sh scripts/backup.sh
 ```
 
 [Analiza i ograniczenia](docs/ANALYSIS.md) · [Wdrożenie i status](docs/DEPLOYMENT.md)
+
+## Transmisja z priorytetem oficjalnego kanału
+
+Przycisk „Oglądaj transmisję WoT” otwiera widok `/world-of-tanks-dropy/kanal/`. Otwarta strona pokazuje transmisję WorldofTanks, a podczas przerwy oficjalnego kanału wybiera Dakillzora, jeśli gra w World of Tanks. Na małych ekranach wyświetla link do wybranego kanału. Wybór dotyczy odtwarzacza na stronie. Miner na VPS zachowuje własny wybór kanału.
+
+Na VPS jednostki z katalogu `ops/` sprawdzają oba kanały co około 30 sekund przez Twitch Helix. Jednostka używa systemowego użytkownika `wot-channel-status` i pliku `/etc/wot-channel-status.env` z wartościami `TWITCH_CLIENT_ID` i `TWITCH_CLIENT_SECRET` własnej aplikacji Twitch. Nginx udostępnia wyłącznie wynik w `status.json`.

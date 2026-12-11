@@ -1,0 +1,8 @@
+[Unit]
+Description=Refresh WoT stream selection
+[Timer]
+OnBootSec=5
+OnUnitInactiveSec=30
+AccuracySec=1
+[Install]
+WantedBy=timers.target

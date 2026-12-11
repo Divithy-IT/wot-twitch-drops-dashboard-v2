@@ -1,0 +1,9 @@
+iframe {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  min-height: 300px;
+  border: 0;
+}
+@media (max-width: 439px) {
+  #player { display: none; }
+}

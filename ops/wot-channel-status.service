@@ -1,0 +1,14 @@
+[Unit]
+Description=Read public WoT stream status from Twitch Helix
+[Service]
+Type=oneshot
+User=wot-channel-status
+Group=wot-channel-status
+StateDirectory=wot-channel-status
+StateDirectoryMode=0755
+RuntimeDirectory=wot-channel-status
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+EnvironmentFile=/etc/wot-channel-status.env
+UMask=0077
+ExecStart=/usr/bin/python3 /opt/wot-twitch-drops-dashboard-v2/ops/live-status.py

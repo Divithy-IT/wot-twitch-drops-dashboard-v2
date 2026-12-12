@@ -14,3 +14,5 @@ jobs:
       - run: python -m compileall -q app vendor/twitchdropsminer
       - run: bash -n scripts/init.sh scripts/backup.sh
       - run: docker compose config --quiet
+      - run: docker build -t wot-backend-check .
+      - run: docker run --rm --entrypoint /opt/miner-env/bin/python -v "${{ github.workspace }}/tests:/checks:ro" wot-backend-check /checks/backend_checks.py

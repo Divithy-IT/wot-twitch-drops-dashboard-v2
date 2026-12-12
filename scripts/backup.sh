@@ -14,5 +14,5 @@ if [[ -n "$running" ]]; then
 fi
 archive="backups/wot-v2-$(date -u +%Y%m%dT%H%M%SZ).tar.gz"
 tar -czf "$archive" compose.yaml Dockerfile requirements.txt requirements.lock \
-  settings.example.json app vendor scripts startapp.sh data
+  settings.example.json app vendor scripts ops watch startapp.sh data
 echo "$archive (zawiera dane sesji Twitch; przechowuj prywatnie)"

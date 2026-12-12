@@ -32,3 +32,18 @@ document.querySelector('#callback-form').addEventListener('submit', async event 
 });
 refresh();
 setInterval(refresh, 4000);
+
+async function refreshRuntime() {
+  const status = document.querySelector('#runtime-status');
+  const progress = document.querySelector('#runtime-progress');
+  try {
+    const response = await fetch('api/runtime', {cache: 'no-store'});
+    if (!response.ok) throw new Error();
+    const runtime = await response.json();
+    const phases = {starting: 'Uruchamianie', waiting: 'Czekam na kwalifikujący się stream', watching: 'Wybrany kanał', stalled: 'Brak potwierdzonego postępu od pięciu minut', error: 'Błąd działania'};
+    status.textContent = (phases[runtime.phase] || 'Brak danych') + (runtime.watching ? ' · ' + runtime.watching : '');
+    progress.textContent = (runtime.progress || []).map(drop => drop.campaign + ' · ' + drop.drop + ' · ' + drop.minutes + '/' + drop.required + ' min' + (drop.claimed ? ' · odebrany' : '')).join('\n');
+  } catch { status.textContent = 'Nie udało się sprawdzić minera'; }
+}
+refreshRuntime();
+setInterval(refreshRuntime, 5000);

@@ -4,6 +4,7 @@ import re
 import gzip
 import json
 import asyncio
+from time import time
 import logging
 from base64 import b64encode
 from functools import cached_property
@@ -43,7 +44,7 @@ class Stream:
         self.title: str = title
         self._stream_url: URLType | None = None
 
-    @cached_property
+    @property
     def _watch_payload(self) -> list[JsonType]:
         return [
             {
@@ -66,7 +67,7 @@ class Stream:
             }
         ]
 
-    @cached_property
+    @property
     def spade_payload(self) -> JsonType:
         return {
             "data": (b64encode(json_minify(self._watch_payload).encode("utf8"))).decode("utf8")
@@ -161,7 +162,7 @@ class Stream:
 class Channel:
     __slots__ = (
         "_twitch", "_gui_channels", "id", "_login", "_display_name", "_spade_url",
-        "_stream", "_pending_stream_up", "acl_based"
+        "_stream", "_pending_stream_up", "acl_based", "_watched_segments", "_watch_broadcast_id", "_last_telemetry_at"
     )
 
     def __init__(
@@ -186,6 +187,9 @@ class Channel:
         # • if we're watching a non-based channel, a based channel going up triggers a switch
         # • not cleaned up unless they're streaming a game we haven't selected
         self.acl_based: bool = acl_based
+        self._watched_segments = {}
+        self._watch_broadcast_id = None
+        self._last_telemetry_at = 0
 
     @classmethod
     def from_acl(cls, twitch: Twitch, data: JsonType) -> Channel:
@@ -342,6 +346,8 @@ class Channel:
             self._stream = None
             return
         stream = Stream.from_get_stream(self, channel_data)
+        if self._stream is not None and self._stream == stream:
+            stream._stream_url = self._stream._stream_url
         if not stream.drops_enabled:
             stream.drops_enabled = self._check_drops_enabled(available_drops)
         self._stream = stream
@@ -380,6 +386,9 @@ class Channel:
         """
         old_stream = self._stream
         self._stream = await self.get_stream()
+        if old_stream is not None and self._stream is not None and old_stream == self._stream:
+            # Metadata polling must not start a new playback session for the same broadcast.
+            self._stream._stream_url = old_stream._stream_url
         self._twitch.on_channel_update(self, old_stream, self._stream)
         return self._stream is not None
 
@@ -428,71 +437,71 @@ class Channel:
         if needs_display:
             self.display()
 
-    # NOTE: This is currently unused.
     async def _send_watch_playlist(self) -> bool:
-        """
-        This performs a HEAD request on the stream's current playlist,
-        to simulate watching the stream.
-        Optimally, send every ~20 seconds to advance drops.
-        """
-        if self._stream is None:
+        stream = self._stream
+        if stream is None:
             return False
-        # get the stream url
-        stream_url = await self._stream.get_stream_url()
+        if self._watch_broadcast_id != stream.broadcast_id:
+            self._watch_broadcast_id = stream.broadcast_id
+            self._watched_segments.clear()
+            self._last_telemetry_at = 0
+        stream_url = await stream.get_stream_url()
         if stream_url is None:
             return False
-        # fetch a list of chunks available to download for the stream
-        # NOTE: the CDN is configured to forcibly disconnect shortly after serving the list,
-        # if we don't do it yourselves. Lets help it by actually doing it ourselves instead.
-        async with self._twitch.request(
-            "GET", stream_url, headers={"Connection": "close"}
-        ) as chunks_response:
-            if chunks_response.status >= 400:
-                # if the stream goes OFFLINE, trying to get a list of chunks returns a 404
+        async with self._twitch.request("GET", stream_url, headers={"Connection": "close"}) as response:
+            if response.status != 200:
+                stream._stream_url = None
                 return False
-            available_chunks: str = await chunks_response.text()
-        # the response may contain some invalid JSON with duplicate double quotes
-        # in the value strings: we need to get rid of them by removing the "url" key entirely
-        # if no JSON can be found within the response, this is a NOOP
-        available_chunks = re.sub(r'"url": ?".+}",', '', available_chunks)
-        # try to decode the suspected JSON
-        try:
-            available_json: JsonType = json.loads(available_chunks)
-        except json.JSONDecodeError:
-            # No JSON: this is the expected path. Do nothing and continue with the below.
-            pass
-        else:
-            # JSON was decoded - if there's an error, log it and report failure
-            if isinstance(available_json, list):
-                available_json = available_json[0]
-            if "error" in available_json:
-                logger.error(f"Send watch error: \"{available_json['error']}\"")
+            playlist = await response.text()
+        if not playlist.startswith("#EXTM3U"):
             return False
-        # the list contains ~10-13 chunks of the stream at 2s intervals,
-        # pick the last chunk URL available. Ensure it's not the end-of-stream tag,
-        # otherwise use the 2nd to last line.
-        chunks_list: list[str] = available_chunks.strip().split("\n")
-        selected_chunk: str = chunks_list[-1]
-        if selected_chunk == "#EXT-X-ENDLIST":
-            selected_chunk = chunks_list[-2]
-        stream_chunk_url: URLType = URLType(selected_chunk)
-        # sending a HEAD request is enough to advance the drops,
-        # without downloading the actual stream data
-        async with self._twitch.request("HEAD", stream_chunk_url) as head_response:
-            return head_response.status == 200
+        segments = [str(URL(stream_url).join(URL(line.strip())))
+                    for line in playlist.splitlines() if line.strip() and not line.startswith("#")]
+        if not segments:
+            return False
+        succeeded = True
+        for segment in segments:
+            if self._twitch.watching_channel.get_with_default(None) != self:
+                return False
+            if segment in self._watched_segments:
+                continue
+            async with self._twitch.request("HEAD", segment) as response:
+                if response.status == 200:
+                    self._watched_segments[segment] = None
+                    if len(self._watched_segments) > 256:
+                        del self._watched_segments[next(iter(self._watched_segments))]
+                else:
+                    succeeded = False
+                    if response.status in (401, 403, 404):
+                        stream._stream_url = None
+        return succeeded
 
-    async def send_watch(self) -> bool:
+    async def _send_telemetry(self) -> bool:
         if self._stream is None:
             return False
         if self._spade_url is None:
             self._spade_url = await self.get_spade_url()
+        async with self._twitch.request("POST", self._spade_url, data=self._stream.spade_payload) as response:
+            return response.status == 204
+
+    async def send_watch(self) -> bool:
         try:
-            async with self._twitch.request(
-                "POST", self._spade_url, data=self._stream.spade_payload
-            ) as response:
-                return response.status == 204
-        except RequestException:
-            return False
+            succeeded = await asyncio.wait_for(self._send_watch_playlist(), timeout=12)
+        except (MinerException, aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+            succeeded = False
+        if succeeded and time() - self._last_telemetry_at >= 60:
+            self._last_telemetry_at = time()
+            try:
+                await asyncio.wait_for(self._send_telemetry(), timeout=5)
+            except (MinerException, aiohttp.ClientError, asyncio.TimeoutError):
+                pass
+        self._twitch._last_watch_result = succeeded
+        if succeeded:
+            self._twitch._watch_success_at = time()
+        if not succeeded or time() - getattr(self._twitch, "_watch_logged_at", 0) > 60:
+            print(f"Playback check: channel={self._login} success={succeeded}", flush=True)
+            self._twitch._watch_logged_at = time()
+        return succeeded
 
     # NOTE: This is currently unused.
     async def _send_watch_gql(self) -> bool:

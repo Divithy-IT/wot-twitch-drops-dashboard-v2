@@ -1,83 +1,67 @@
-# WoT Twitch Drops Dashboard v2
+# World of Tanks Twitch Drops v2
 
-Wersja v2 projektu [wot-twitch-drops-dashboard](https://github.com/Divithy-IT/wot-twitch-drops-dashboard). Twitch Drops Miner na VPS, z priorytetem wyłącznie dla **World of Tanks**.
+Miner działa na VPS-ie po zamknięciu strony. Wybiera **WorldofTanks**, gdy kanał jest na żywo i może naliczać aktywny drop WoT dla połączonego konta. W pozostałym czasie wybiera **Dakillzora**, jeśli ten spełnia warunki kampanii. Gdy oba kanały są niedostępne, czeka.
 
-**Strona i logowanie:** https://lemanczyk-it.pl/world-of-tanks-dropy/
+Panel i stan procesu są dostępne pod https://lemanczyk-it.pl/world-of-tanks-dropy/. Dostęp wymaga osobnego hasła HTTP Basic. Sesja Twitch jest zachowywana w prywatnym katalogu danych.
 
-**Panel minera:** https://lemanczyk-it.pl/world-of-tanks-dropy/panel/
+## Weryfikacja naliczania
 
-Stary adres `https://gry.lemanczyk-it.pl/wot/` przekierowuje na nową stronę.
-
-Silnik pochodzi z [Davixk/TwitchDropsMiner](https://github.com/Davixk/TwitchDropsMiner), wskazywanego przez [twitchdropsminer.com](https://twitchdropsminer.com/), na bazie [DevilXD/TwitchDropsMiner](https://github.com/DevilXD/TwitchDropsMiner). Kod źródłowy zachowano w `vendor/twitchdropsminer/` wraz z licencją MIT i lokalnym ograniczeniem listy kanałów. Commit: `e0517104cecefd6c89b8fbbdfb56362a515517a9`. Nasz kod w `app/` dodaje polską stronę i zastępuje wycofane logowanie kodem urządzenia autoryzacją OAuth w lokalnej przeglądarce.
-
-## Połączenie konta Twitch
-
-1. Otwórz stronę i podaj osobne dane dostępu do panelu. To **nie jest hasło Twitcha**.
-2. Kliknij **Zaloguj przez Twitch**. Logowanie i zatwierdzenie dostępu odbywa się na oficjalnej stronie Twitcha, w przeglądarce Twojego komputera lub telefonu.
-3. Po przekierowaniu na Twitch skopiuj cały adres z paska przeglądarki, zaczynający się od `https://www.twitch.tv/#access_token=…`.
-4. Wklej adres w chronionym formularzu na swojej domenie i kliknij **Połącz konto**. Nie wysyłaj adresu ani tokenu na czat i nie udostępniaj zrzutów paska adresu.
-5. Otwórz panel minera. Sprawdź kampanie **World of Tanks**, kwalifikujący się kanał i wzrost postępu.
-6. Konto Twitch musi być połączone z właściwym kontem Wargaming. Sprawdź [kampanie](https://www.twitch.tv/drops/campaigns) i [ekwipunek](https://www.twitch.tv/drops/inventory).
-
-Formularz sprawdza adres powrotny, jednorazowy parametr `state`, ważność sesji i zgodność identyfikatora klienta w Twitch OAuth `/validate`. Token trafia do minera w pamięci, następnie standardowy kod minera zapisuje sesję w `data/config/cookies.jar`. Formularz nie zapisuje tokenu w logach, adresach HTTP, localStorage ani osobnym pliku. Zwykłe cookies Twojej przeglądarki nie są importowane.
-
-Próba logowania jest związana z uruchomieniem aplikacji. Jeśli kontener został zrestartowany podczas logowania, odśwież stronę i ponownie użyj jej przycisku Twitch.
-
-## Uruchomienie na VPS
-
-Wymagania: Linux, Docker Compose v2, nginx i certyfikat HTTPS.
+Strona pokazuje wybrany kanał oraz odczyt minut z ekwipunku Twitcha. Endpoint `api/runtime` zawiera czas ostatniego odczytu, kwalifikację obu kanałów i stan obsługi streamu. W polu `progress` są wyłącznie minuty potwierdzone przez Twitch. Skrypt pozwala sprawdzić je niezależnie od interfejsu minera.
 
 ```bash
-git clone https://github.com/Divithy-IT/wot-twitch-drops-dashboard-v2.git
-cd wot-twitch-drops-dashboard-v2
+docker exec -i wot-drops-v2-miner-1 /opt/miner-env/bin/python - < scripts/check-twitch-inventory.py
+docker compose logs --tail=80 miner
+docker compose ps
+```
+
+Wybór nadawcy reaguje na zdarzenia startu, końca i aktualizacji transmisji. Dodatkowy odczyt stanu odbywa się co około 15 sekund, a lista kampanii jest odświeżana co minutę. Kryterium pierwszeństwa obejmuje konto połączone z grą, aktywność kampanii, pozostałe nagrody oraz kwalifikację nadawcy. Kampania jawnie wskazująca kanał może obowiązywać również poza kategorią World of Tanks.
+
+## Źródła i lokalne zmiany
+
+Punktem wyjścia jest [Davixk/TwitchDropsMiner](https://github.com/Davixk/TwitchDropsMiner), wskazywany przez [twitchdropsminer.com](https://twitchdropsminer.com/), commit `e0517104cecefd6c89b8fbbdfb56362a515517a9`. Zachowano silnik i interfejs Tk/noVNC. Projekt bazuje na [DevilXD/TwitchDropsMiner](https://github.com/DevilXD/TwitchDropsMiner). Obsługę playlisty porównano również z aktualnymi wersjami [fireph](https://github.com/fireph/TwitchDropsMiner) i [rangermix](https://github.com/rangermix/TwitchDropsMiner), na licencji MIT.
+
+Lokalne zmiany obejmują autoryzację w przeglądarce właściciela, priorytet dwóch kanałów, odczyt wszystkich nowych fragmentów playlisty, zachowanie sesji odtwarzania podczas odświeżania metadanych i kontrolę rzeczywistego postępu. Ekwipunek jest ograniczony do WoT, aby ograniczyć zużycie pamięci i zasobów graficznych. Usunięto szacunkowe dopisywanie minut.
+
+## Logowanie
+
+1. Otwórz stronę i podaj hasło panelu.
+2. Wybierz „Zaloguj przez Twitch” i zatwierdź dostęp na oficjalnej stronie Twitcha we własnej przeglądarce.
+3. Wklej cały adres powrotny `https://www.twitch.tv/#access_token=…` do chronionego formularza.
+4. Sprawdź stan połączenia i postęp w aktywnej kampanii.
+
+Adres powrotny zawiera dane sesji. Zachowuj go prywatnie, podobnie jak `data/config/cookies.jar`. Formularz weryfikuje jednorazowy parametr state, adres powrotny i klienta OAuth. Konto Twitch musi być połączone z właściwym kontem Wargaming.
+
+## Uruchomienie
+
+```bash
 sudo ./scripts/init.sh
 docker compose up -d --build
 docker compose ps
-curl -f http://127.0.0.1:8768/ >/dev/null
-curl -f http://127.0.0.1:8769/health
 ```
 
-Skrypt kopiuje ustawienia tylko przy pierwszym uruchomieniu. Priorytet `World of Tanks` i `PriorityMode=0` oznacza wyłącznie gry z listy priorytetów. Nie nadpisuje istniejącej sesji ani ustawień.
+Nginx korzysta z fragmentów `deploy/nginx/`. Porty 8768 i 8769 nasłuchują na localhost. Plik `/etc/nginx/wot-drops-v2.htpasswd` ma prawa 640 i grupę www-data. Inicjalizacja kontenera uruchamia aplikację jako UID/GID 1000. Ustawienia startowe włączają wyłącznie WoT oraz sprawdzanie dostępności dropów na kanale.
 
-Obraz bazowy jest przypięty do digestu w `Dockerfile`, kod silnika jest zapisany w repo, a zależności Pythona w `requirements.lock`. Plik `requirements.txt` opisuje zależności bezpośrednie. Inicjalizacja kontenera działa jako root, aplikacja jako UID/GID 1000; nie ustawiaj `user:` w Compose, bo inicjalizacja obrazu tego nie obsługuje.
+## Kontrola działania i odzyskiwanie
 
-## Domena
+Healthcheck obejmuje świeżość działania backendu i odczytu ekwipunku. Po pięciu minutach bez wzrostu przy wybranym kanale stan zmienia się na `stalled`, a HTTP health zwraca 503. Proces oczekujący na transmisję z aktualnym ekwipunkiem pozostaje zdrowy.
 
-Utwórz plik hasła HTTP Basic, np. `sudo htpasswd -c /etc/nginx/wot-drops-v2.htpasswd wotv2` (pakiet `apache2-utils`). Ustaw grupę `www-data` i prawa `640`. Hasła nie dodawaj do repo.
-
-Skopiuj fragmenty z `deploy/nginx/` do `/etc/nginx/snippets/`. Dodaj `include /etc/nginx/snippets/world-of-tanks-dropy.conf;` do serwera HTTPS `lemanczyk-it.pl` i `include /etc/nginx/snippets/legacy-wot.conf;` do serwera HTTPS `gry.lemanczyk-it.pl`. Zastąp wcześniejsze location `/wot`, jeżeli istnieją. Następnie `sudo nginx -t && sudo systemctl reload nginx`.
-
-Porty 8768 (noVNC) i 8769 (strona logowania) są przypięte wyłącznie do `127.0.0.1`; VNC 5900 nie jest publikowane. Nginx chroni wszystkie zasoby i WebSocket tym samym hasłem. POST logowania sprawdza Origin oraz niestandardowy nagłówek; WebSocket odrzuca obcy Origin. Dane dostępowe i cookies głównej strony nie są przekazywane do aplikacji.
-
-## Utrzymanie
+Jednostki `ops/wot-miner-watchdog.*` sprawdzają zdrowie kontenera co minutę. Przy stanie unhealthy mogą zrestartować cały kontener, co usuwa również uszkodzony stan serwera graficznego. Restart jest ograniczony do jednego na dziesięć minut. Wyłączony kontener pozostaje wyłączony. Oczekiwanie na ręczne logowanie Twitch wstrzymuje restart.
 
 ```bash
-docker compose ps
-docker compose logs --tail=80 miner
-docker compose stats --no-stream
+sudo cp ops/wot-miner-watchdog.* /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now wot-miner-watchdog.timer
+journalctl -u wot-miner-watchdog.service
 sudo ./scripts/backup.sh
-docker compose stop miner
-docker compose start miner
 ```
 
-Healthcheck potwierdza HTTP/noVNC i proces aplikacji obsługujący stronę logowania. Nie potwierdza naliczania nagród. Samo połączenie konta też tego nie potwierdza — potrzebne są kampania WoT, kwalifikujący się kanał i wzrost postępu.
+Kopia zawiera sesję i musi pozostać prywatna. Aktualizację wykonuj po backupie, zachowując poprzedni commit i obraz. Obraz bazowy oraz zależności są przypięte. Baza Alpine 3.18 i istniejące wersje bibliotek pozostają długiem technicznym opisanym w prywatnym audycie. Integracja zależy od zachowania Twitcha i ważności sesji.
 
-Backup zatrzymuje aplikację na czas archiwizacji i ponownie ją uruchamia. Zawiera dane sesji; przechowuj go prywatnie, poza Git. Aby przywrócić: zatrzymaj kontener, rozpakuj backup w katalogu wdrożenia i wykonaj `docker compose up -d --build`.
-
-Aktualizacja: wykonaj backup, zapisz poprzedni commit, przejrzyj zmiany silnika i logowania, zmień źródła/digest/zależności, wykonaj `docker compose up -d --build`, sprawdź sesję, kampanie i postęp. Powrót: przywróć poprzedni commit i — jeżeli format danych się zmienił — backup.
-
-## Weryfikacja
+## Testy
 
 ```bash
 python3 -m unittest discover -s tests -v
-python3 -m compileall -q app vendor/twitchdropsminer
-bash -n scripts/init.sh scripts/backup.sh
+docker exec -i wot-drops-v2-miner-1 /opt/miner-env/bin/python - < tests/backend_checks.py
 ```
 
-[Analiza i ograniczenia](docs/ANALYSIS.md) · [Wdrożenie i status](docs/DEPLOYMENT.md)
-
-## Transmisja z priorytetem oficjalnego kanału
-
-Przycisk „Oglądaj transmisję WoT” otwiera widok `/world-of-tanks-dropy/kanal/`. Strona i miner obsługują wyłącznie oficjalny kanał WorldofTanks (ID 182560660). Podczas jego przerw czekają. Na małych ekranach strona wyświetla link do transmisji.
-
-Na VPS jednostki z katalogu `ops/` sprawdzają oficjalny kanał co około 30 sekund przez Twitch Helix. Jednostka używa systemowego użytkownika `wot-channel-status` i pliku `/etc/wot-channel-status.env` z wartościami `TWITCH_CLIENT_ID` i `TWITCH_CLIENT_SECRET` własnej aplikacji Twitch. Nginx udostępnia wyłącznie wynik w `status.json`.
+CI sprawdza regułę pierwszeństwa, obsługę logowania, świeżość healthchecka, ograniczenia restartów oraz backend w zbudowanym obrazie. Testy backendu obejmują start i koniec oficjalnej transmisji, pomijanie duplikatów segmentów, przerwanie obsługi po przełączeniu oraz zachowanie sesji tego samego broadcastu.

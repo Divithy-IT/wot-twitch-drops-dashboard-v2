@@ -430,7 +430,10 @@ class _AuthState:
         self._logged_in.set()
 
 
-WOT_CHANNEL_ID = 182560660
+from channel_policy import (
+    OFFICIAL_ID as WOT_CHANNEL_ID, FALLBACK_ID as DAKILLZOR_CHANNEL_ID,
+    priority as channel_priority, should_switch as channel_should_switch,
+)
 
 
 class Twitch:
@@ -579,12 +582,7 @@ class Twitch:
         Higher numbers -> lower priority.
         MAX_INT (a really big number) signifies the lowest possible priority.
         """
-        if (
-            (game := channel.game) is None  # None when OFFLINE or no game set
-            or game not in self.wanted_games  # we don't care about the played game
-        ):
-            return MAX_INT
-        return self.wanted_games.index(game)
+        return channel_priority(channel)
 
     @staticmethod
     def _viewers_key(channel: Channel) -> int:
@@ -736,12 +734,15 @@ class Twitch:
                     self.change_state(State.IDLE)
             elif self._state is State.CHANNELS_FETCH:
                 self.gui.status.update(_("gui", "status", "gathering"))
-                # This deployment tracks only the official World of Tanks broadcaster.
-                # Retain it when offline so it receives the ordinary stream state updates.
-                official = Channel(self, id=WOT_CHANNEL_ID, login="worldoftanks", display_name="WorldofTanks")
+                # Keep both candidates even while offline, so stream-up events remain subscribed.
+                if not hasattr(self, "_preferred_channels"):
+                    self._preferred_channels = {
+                        WOT_CHANNEL_ID: Channel(self, id=WOT_CHANNEL_ID, login="worldoftanks", display_name="WorldofTanks"),
+                        DAKILLZOR_CHANNEL_ID: Channel(self, id=DAKILLZOR_CHANNEL_ID, login="dakillzor", display_name="Dakillzor"),
+                    }
                 channels.clear()
                 self.gui.channels.clear()
-                new_channels = {official}
+                new_channels = set(self._preferred_channels.values())
                 await self.bulk_check_online(new_channels)
                 # sort them descending by viewers, by priority and by game priority
                 # NOTE: Viewers sort also ensures ONLINE channels are sorted to the top
@@ -824,7 +825,7 @@ class Twitch:
                 # Change into the selected channel, stay in the watching channel,
                 # or select a new channel that meets the required conditions
                 new_watching = None
-                selected_channel = self.gui.channels.get_selection()
+                selected_channel = None  # The configured channel priority also applies after a manual selection.
                 if selected_channel is not None and self.can_watch(selected_channel):
                     # selected channel is checked first, and set as long as we can watch it
                     new_watching = selected_channel
@@ -879,41 +880,16 @@ class Twitch:
                 # if the channel isn't online anymore, we stop watching it
                 self.stop_watching()
                 continue
-            # logger.log(CALL, f"Sending watch payload to: {channel.name}")
-            succeeded: bool = await channel.send_watch()
-            last_sent: float = time()
+            started = time()
+            succeeded = await channel.send_watch()
             if not succeeded:
-                logger.log(CALL, f"Watch requested failed for channel: {channel.name}")
-            # wait ~20 seconds for a progress update
-            await asyncio.sleep(20)
-            if self.gui.progress.minute_almost_done():
-                # Refresh from Twitch when no recent progress event is available.
-                try:
-                    context = await self.gql_request(
-                        GQL_QUERIES["CurrentDrop"].with_variables(
-                            {"channelID": str(channel.id)}
-                        )
-                    )
-                    drop_data: JsonType | None = (
-                        context["data"]["currentUser"]["dropCurrentSession"]
-                    )
-                except GQLException:
-                    drop_data = None
-                if drop_data is not None:
-                    gql_drop: TimedDrop | None = self._drops.get(drop_data["dropID"])
-                    if gql_drop is not None and gql_drop.can_earn(channel):
-                        gql_drop.update_minutes(drop_data["currentMinutesWatched"])
-                        drop_text: str = (
-                            f"{gql_drop.name} ({gql_drop.campaign.game}, "
-                            f"{gql_drop.current_minutes}/{gql_drop.required_minutes})"
-                        )
-                        logger.log(CALL, f"Drop progress from GQL: {drop_text}")
-            await self._watch_sleep(interval - min(time() - last_sent, interval))
+                logger.warning("Playback request failed for channel %s", channel.name)
+            await self._watch_sleep(max(0, 10 - (time() - started)))
 
     @task_wrapper(critical=True)
     async def _maintenance_task(self) -> None:
         now = datetime.now(timezone.utc)
-        next_period = now + timedelta(hours=1)
+        next_period = now + timedelta(seconds=60)
         while True:
             # exit if there's no need to repeat the loop
             now = datetime.now(timezone.utc)
@@ -938,7 +914,7 @@ class Twitch:
             if next_trigger != next_period:
                 logger.log(CALL, "Maintenance task requests channels cleanup")
                 self.change_state(State.CHANNELS_CLEANUP)
-        # this triggers a restart of this task every (up to) 60 minutes
+        # Refresh campaign discovery at least once per minute.
         logger.log(CALL, "Maintenance task requests a reload")
         self.change_state(State.INVENTORY_FETCH)
 
@@ -947,11 +923,11 @@ class Twitch:
         Determines if the given channel qualifies as a watching candidate.
         """
         # exit early if stream is offline
-        if channel.id != WOT_CHANNEL_ID or not channel.online:
+        if channel.id not in (WOT_CHANNEL_ID, DAKILLZOR_CHANNEL_ID) or not channel.online:
             return False
         for campaign in self.inventory:
             if (
-                campaign.can_earn(channel)  # let the campaign do the "special games" check
+                campaign.can_earn(channel)
                 and (
                     # limit watching to the games the user wants
                     channel.game is not None
@@ -959,6 +935,7 @@ class Twitch:
                     and channel.game in self.wanted_games
                     # let the campaign ignore all channel-related checks
                     or campaign.game.is_special()
+                    or bool(campaign.allowed_channels) and channel in campaign.allowed_channels
                 )
             ):
                 return True
@@ -968,20 +945,7 @@ class Twitch:
         """
         Determines if the given channel qualifies as a switch candidate.
         """
-        if not self.can_watch(channel):
-            return False
-        watching_channel = self.watching_channel.get_with_default(None)
-        if watching_channel is None or not self.can_watch(watching_channel):
-            return True
-        channel_order = self.get_priority(channel)
-        watching_order = self.get_priority(watching_channel)
-        return (
-            # this channel's game is higher order than the watching one's
-            channel_order < watching_order
-            or channel_order == watching_order  # or the order is the same
-            # and this channel is ACL-based and the watching channel isn't
-            and channel.acl_based > watching_channel.acl_based
-        )
+        return channel_should_switch(self, channel)
 
     def watch(self, channel: Channel, *, update_status: bool = True):
         self.gui.tray.change_icon("active")
@@ -1401,7 +1365,8 @@ class Twitch:
         available_campaigns: dict[str, JsonType] = {
             c["id"]: c
             for c in available_list
-            if c["status"] in applicable_statuses  # that are currently not expired
+            if (c.get("game") or {}).get("name") == "World of Tanks"
+            and c["status"] in applicable_statuses  # that are currently not expired
         }
         # fetch detailed data for each campaign, in chunks
         status_update(_("gui", "status", "fetching_campaigns"))
@@ -1421,7 +1386,7 @@ class Twitch:
             raise
         # filter out invalid campaigns
         for campaign_id in list(inventory_data.keys()):
-            if inventory_data[campaign_id]["game"] is None:
+            if (inventory_data[campaign_id].get("game") or {}).get("name") != "World of Tanks":
                 del inventory_data[campaign_id]
 
         if self.settings.dump:
@@ -1495,6 +1460,8 @@ class Twitch:
             for task in add_campaign_tasks:
                 task.cancel()
             raise
+        self._inventory_fetched_at = time()
+        logger.warning("Inventory refreshed from Twitch: %s WoT campaigns", len(self.inventory))
         self._mnt_triggers.extend(sorted(switch_triggers))
         # trim out all triggers that we're already past
         now = datetime.now(timezone.utc)
@@ -1608,6 +1575,7 @@ class Twitch:
                 continue
             channel_data = acl_streams_map[channel_id]
             if channel_data["stream"] is None:
+                channel.external_update(channel_data, [])
                 continue
             available_drops: list[JsonType] = acl_available_drops_map.get(channel_id, [])
             channel.external_update(channel_data, available_drops)

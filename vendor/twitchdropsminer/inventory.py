@@ -462,6 +462,7 @@ class DropsCampaign:
                     # or this campaign can be earned anywhere (special game)
                     and (
                         ignore_channel_status
+                        or bool(self.allowed_channels) and channel in self.allowed_channels
                         or channel.game is not None and channel.game == self.game
                         or self.game.is_special()
                     )

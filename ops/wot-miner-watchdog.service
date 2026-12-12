@@ -1,0 +1,8 @@
+[Unit]
+Description=Recover WoT miner after a backend health failure
+After=docker.service
+[Service]
+Type=oneshot
+StateDirectory=wot-miner-watchdog
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 /opt/wot-twitch-drops-dashboard-v2/ops/miner-watchdog.py

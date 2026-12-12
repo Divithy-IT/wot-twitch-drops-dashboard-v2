@@ -5,6 +5,7 @@ import os
 import re
 import secrets
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -61,6 +62,7 @@ class LoginBridge:
         self.pending = None
         self.status = "starting"
         self.user_id = None
+        self.runtime = {"ready": False, "phase": "starting", "checked": 0}
 
     def begin(self):
         with self.lock:
@@ -105,7 +107,7 @@ class LoginBridge:
             self.state = ""
 
 
-def start_server(bridge):
+def start_server(bridge, host="0.0.0.0", port=5801):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_args):
             pass
@@ -125,7 +127,13 @@ def start_server(bridge):
             if self.path == "/api/state":
                 return self.respond(200, bridge.snapshot())
             if self.path == "/health":
-                return self.respond(200, {"ok": True})
+                runtime = bridge.runtime
+                healthy = (runtime.get("ready", False)
+                           and time.time() - runtime.get("checked", 0) < 75
+                           and runtime.get("phase") not in ("stalled", "error"))
+                return self.respond(200 if healthy else 503, {"ok": healthy})
+            if self.path == "/api/runtime":
+                return self.respond(200, bridge.runtime)
             files = {"/": ("index.html", "text/html; charset=utf-8"),
                      "/app.js": ("app.js", "text/javascript; charset=utf-8"),
                      "/style.css": ("style.css", "text/css; charset=utf-8")}
@@ -153,7 +161,7 @@ def start_server(bridge):
                 return self.respond(400, {"error": "Niepoprawny adres lub sesja. Otwórz Twitch przyciskiem, zatwierdź dostęp i skopiuj pełny adres powrotny ponownie."})
             return self.respond(200, {"ok": True})
 
-    server = ThreadingHTTPServer(("0.0.0.0", 5801), Handler)
+    server = ThreadingHTTPServer((host, port), Handler)
     server.daemon_threads = True
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server

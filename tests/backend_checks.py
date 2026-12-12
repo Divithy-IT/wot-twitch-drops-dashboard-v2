@@ -90,3 +90,32 @@ def test_metadata_preserves_session():
     print('Actual metadata refresh: same broadcast preserves playback session, new broadcast resets it')
 
 test_metadata_preserves_session()
+
+
+from collections import deque
+from unittest.mock import AsyncMock
+
+async def test_shutdown_clears_session_state():
+    client=Twitch.__new__(Twitch)
+    client.gui=SimpleNamespace(channels=Mock(),clear_drop=Mock())
+    client.watching_channel=AwaitableValue()
+    client._watching_task=None
+    client._mnt_task=None
+    client._session=None
+    client.websocket=SimpleNamespace(stop=AsyncMock())
+    client._drops={}
+    client.channels={}
+    client.inventory=[]
+    client._auth_state=SimpleNamespace(clear=Mock())
+    client.wanted_games=[]
+    client._mnt_triggers=deque()
+    client._preferred_channels={1: object()}
+    client._inventory_fetched_at=1
+    client._watch_success_at=1
+    await client.shutdown()
+    assert not hasattr(client,'_preferred_channels')
+    assert not hasattr(client,'_watch_success_at')
+    assert client._inventory_fetched_at==0
+    print('Actual shutdown: playback state cannot leak into the next Twitch session')
+
+asyncio.run(test_shutdown_clears_session_state())

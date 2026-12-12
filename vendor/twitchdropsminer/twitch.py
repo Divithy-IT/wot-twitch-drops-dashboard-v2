@@ -525,6 +525,9 @@ class Twitch:
             self._session = None
         self._drops.clear()
         self.channels.clear()
+        self.__dict__.pop("_preferred_channels", None)
+        self._inventory_fetched_at = 0
+        self.__dict__.pop("_watch_success_at", None)
         self.inventory.clear()
         self._auth_state.clear()
         self.wanted_games.clear()

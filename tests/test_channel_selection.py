@@ -4,7 +4,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
-from channel_policy import OFFICIAL_ID, PREFERRED_IDS, OTHER_PRIORITY, priority, should_switch
+from channel_policy import (
+    OFFICIAL_ID, PREFERRED_IDS, OTHER_PRIORITY, is_wot_campaign, priority, should_switch,
+)
 
 DAKILLZOR_ID, CYGANZOR_ID, KAMILEATER_ID = PREFERRED_IDS[1:4]
 
@@ -65,6 +67,23 @@ class ChannelSelectionTests(unittest.TestCase):
                          [self.official, self.fallback, self.creator, self.other])
         self.assertEqual(priority(SimpleNamespace(id=CYGANZOR_ID)), 2)
         self.assertEqual(priority(self.other), OTHER_PRIORITY)
+
+
+class CampaignGameTests(unittest.TestCase):
+    def test_dashboard_entry_with_display_name_only(self):
+        self.assertTrue(is_wot_campaign({"game": {"id": "27546", "displayName": "World of Tanks"}}))
+
+    def test_inventory_entry_with_name(self):
+        self.assertTrue(is_wot_campaign({"game": {"id": "27546", "name": "World of Tanks"}}))
+
+    def test_other_game_rejected(self):
+        self.assertFalse(is_wot_campaign({"game": {"id": "509658", "displayName": "Just Chatting"}}))
+
+    def test_missing_game_rejected(self):
+        self.assertFalse(is_wot_campaign({"game": None}))
+
+    def test_name_used_when_id_missing(self):
+        self.assertTrue(is_wot_campaign({"game": {"displayName": "World of Tanks"}}))
 
 
 if __name__ == "__main__":

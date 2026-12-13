@@ -16,6 +16,18 @@ OTHER_PRIORITY = len(PREFERRED_IDS)
 MAX_OTHER_CHANNELS = 20
 
 
+WOT_GAME_ID = 27546
+
+
+def is_wot_campaign(campaign_data):
+    """Match by game ID: the campaign list may name the game only in displayName."""
+    game = campaign_data.get("game") or {}
+    try:
+        return int(game.get("id")) == WOT_GAME_ID
+    except (TypeError, ValueError):
+        return "World of Tanks" in (game.get("name"), game.get("displayName"))
+
+
 def priority(channel):
     try:
         return PREFERRED_IDS.index(channel.id)

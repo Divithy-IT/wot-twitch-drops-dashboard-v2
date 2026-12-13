@@ -431,7 +431,7 @@ class _AuthState:
 
 
 from channel_policy import (
-    OFFICIAL_ID as WOT_CHANNEL_ID, PREFERRED_CHANNELS, MAX_OTHER_CHANNELS,
+    OFFICIAL_ID as WOT_CHANNEL_ID, PREFERRED_CHANNELS, MAX_OTHER_CHANNELS, is_wot_campaign,
     priority as channel_priority, should_switch as channel_should_switch,
 )
 
@@ -1399,7 +1399,7 @@ class Twitch:
         available_campaigns: dict[str, JsonType] = {
             c["id"]: c
             for c in available_list
-            if (c.get("game") or {}).get("name") == "World of Tanks"
+            if is_wot_campaign(c)
             and c["status"] in applicable_statuses  # that are currently not expired
         }
         # fetch detailed data for each campaign, in chunks
@@ -1420,7 +1420,7 @@ class Twitch:
             raise
         # filter out invalid campaigns
         for campaign_id in list(inventory_data.keys()):
-            if (inventory_data[campaign_id].get("game") or {}).get("name") != "World of Tanks":
+            if not is_wot_campaign(inventory_data[campaign_id]):
                 del inventory_data[campaign_id]
 
         if self.settings.dump:

@@ -55,7 +55,7 @@ journalctl -u wot-miner-watchdog.service
 sudo ./scripts/backup.sh
 ```
 
-Kopia zawiera sesję i musi pozostać prywatna. Aktualizację wykonuj po backupie, zachowując poprzedni commit i obraz. Obraz bazowy oraz zależności są przypięte. Baza Alpine 3.18 i istniejące wersje bibliotek pozostają długiem technicznym opisanym w prywatnym audycie. Integracja zależy od zachowania Twitcha i ważności sesji.
+Kopia zawiera sesję i musi pozostać prywatna. Push na `main` z zielonym `Check` wdraża się automatycznie. Przed odtworzeniem kontenera zapisywana jest kopia `data/config`, a przy niepowodzeniu przywracany jest poprzedni commit i obraz. Konfiguracja, rollback i ręczne wdrożenie są opisane w `docs/DEPLOYMENT.md`. Obraz bazowy oraz zależności są przypięte. Baza Alpine 3.18 i istniejące wersje bibliotek pozostają długiem technicznym opisanym w prywatnym audycie. Integracja zależy od zachowania Twitcha i ważności sesji.
 
 ## Testy
 

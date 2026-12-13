@@ -1,0 +1,70 @@
+#!/bin/bash
+# Root entry point for the automated WoT drops v2 deployment.
+#
+# Installed by hand as /usr/local/sbin/wot-drops-v2-deploy. Sudoers lets the
+# runner call it with no arguments or with --plan, nothing else.
+#
+# This repository is public, so the runner's working tree is treated as
+# untrusted. Root takes only one thing from it: the commit SHA, read by git
+# running as the runner account (a repository-local .git/config can execute
+# commands, so root never runs git there). Root then fetches main from GitHub
+# into the root-owned checkout in /opt, requires the SHA to be on origin/main,
+# and runs the deployer extracted from that commit. Nothing the runner can
+# write is executed as root.
+set -euo pipefail
+
+RUNNER_USER=github-runner-wot
+CHECKOUT=/opt/actions-runner-wot-drops/_work/wot-twitch-drops-dashboard-v2/wot-twitch-drops-dashboard-v2
+REPO=/opt/wot-twitch-drops-dashboard-v2
+ORIGIN_URL=https://github.com/Divithy-IT/wot-twitch-drops-dashboard-v2.git
+
+mode=${1:-apply}
+case "$mode" in
+    apply | --plan) ;;
+    *)
+        echo "uzycie: wot-drops-v2-deploy [--plan]" >&2
+        exit 64
+        ;;
+esac
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "wot-drops-v2-deploy wymaga roota" >&2
+    exit 77
+fi
+
+owner=$(stat -c %U "$CHECKOUT" 2>/dev/null || true)
+if [ "$owner" != "$RUNNER_USER" ]; then
+    echo "checkout runnera $CHECKOUT nalezy do '${owner:-brak}', oczekiwano $RUNNER_USER" >&2
+    exit 65
+fi
+
+head=$(runuser -u "$RUNNER_USER" -- git -C "$CHECKOUT" rev-parse HEAD)
+if ! [[ $head =~ ^[0-9a-f]{40}$ ]]; then
+    echo "niepoprawny commit z checkoutu runnera: $head" >&2
+    exit 65
+fi
+
+for path in "$REPO" "$REPO/.git"; do
+    if [ "$(stat -c %u "$path")" != 0 ]; then
+        echo "$path musi nalezec do roota" >&2
+        exit 65
+    fi
+done
+
+export GIT_TERMINAL_PROMPT=0
+git -C "$REPO" fetch --quiet --no-tags "$ORIGIN_URL" "+refs/heads/main:refs/remotes/origin/main"
+if ! git -C "$REPO" merge-base --is-ancestor "$head" refs/remotes/origin/main; then
+    echo "commit $head nie znajduje sie na origin/main - odmawiam wdrozenia" >&2
+    exit 65
+fi
+echo "wot-drops-v2-deploy: commit $head potwierdzony na origin/main"
+
+work=$(mktemp -d /run/wot-drops-v2-deploy.XXXXXX)
+trap 'rm -rf "$work"' EXIT
+git -C "$REPO" show "$head:deploy/deploy.py" >"$work/deploy.py"
+
+args=(--repo "$REPO" --target "$head")
+if [ "$mode" = apply ]; then
+    args+=(--apply)
+fi
+/usr/bin/python3 -I "$work/deploy.py" "${args[@]}"

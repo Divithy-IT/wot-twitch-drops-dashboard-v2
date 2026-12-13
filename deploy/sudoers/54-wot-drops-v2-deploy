@@ -1,0 +1,7 @@
+# Pozwala runnerowi GitHub Actions wdrozyc WoT Drops v2 i nic wiecej.
+#
+# Plik instaluje sie recznie (docs/DEPLOYMENT.md). Deployer go nie nadpisuje.
+#
+# Pusty argument "" oznacza wywolanie bez argumentow. Dzieki temu runner nie
+# moze podac wlasnej sciezki, commita ani innych parametrow.
+github-runner-wot ALL=(root) NOPASSWD: /usr/local/sbin/wot-drops-v2-deploy "", /usr/local/sbin/wot-drops-v2-deploy --plan

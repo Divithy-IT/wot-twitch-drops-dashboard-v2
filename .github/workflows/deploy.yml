@@ -1,0 +1,44 @@
+---
+name: Deploy
+
+# Wdrozenie rusza dopiero po zielonym Check na galezi main. Push, ktorego Check
+# nie przeszedl, nie dotyka produkcji. workflow_dispatch pozwala powtorzyc
+# wdrozenie bez ponownego uruchamiania Check.
+"on":
+  workflow_run:
+    workflows: ["Check"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: >-
+      (github.event_name == 'workflow_dispatch'
+      && github.ref == 'refs/heads/main')
+      || (github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'push')
+    runs-on: [self-hosted, linux, lemanczyk-vps]
+    timeout-minutes: 30
+    steps:
+      # Checkout sluzy wylacznie do wskazania commita. Wrapper czyta z niego
+      # samo SHA, sam pobiera main z GitHuba do /opt i nie wykonuje jako root
+      # niczego z katalogu runnera.
+      - uses: actions/checkout@v5
+        with:
+          ref: >-
+            ${{ github.event_name == 'workflow_dispatch' && github.sha
+            || github.event.workflow_run.head_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Deployment plan
+        run: sudo -n /usr/local/sbin/wot-drops-v2-deploy --plan
+      - name: Apply
+        run: sudo -n /usr/local/sbin/wot-drops-v2-deploy

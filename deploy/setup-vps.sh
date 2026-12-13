@@ -274,7 +274,7 @@ setup_sudoers() {
 }
 
 check_runner_online() {
-    local status= attempt
+    local status='' attempt
     gh_available || {
         warn "nie sprawdzono przez gh, czy runner jest online - zobacz Settings -> Actions -> Runners"
         return

@@ -1,6 +1,6 @@
 # World of Tanks Twitch Drops v2
 
-Miner działa na VPS-ie po zamknięciu strony. Wybiera **WorldofTanks**, gdy kanał jest na żywo i może naliczać aktywny drop WoT dla połączonego konta. W pozostałym czasie wybiera **Dakillzora**, jeśli ten spełnia warunki kampanii. Gdy oba kanały są niedostępne, czeka.
+Miner działa na VPS-ie po zamknięciu strony. Zawsze najpierw wybiera oficjalny kanał **WorldofTanks**, gdy ten jest na żywo i może naliczać aktywny drop WoT dla połączonego konta. W pozostałym czasie wybiera kolejno **Dakillzora**, **cyganzora** i **KamilEatera**, a gdy żaden z nich się nie kwalifikuje, dowolny inny kanał WoT, na którym aktywna kampania może naliczać minuty (kanały wskazane przez kampanię, np. „Santa's Helpers”, oraz transmisje z włączonymi dropami, maksymalnie 20 naraz, według liczby widzów). Kanał wyższego priorytetu przejmuje oglądanie natychmiast po wejściu na żywo. Gdy nic się nie kwalifikuje, miner czeka. Lista i kolejność są w `app/channel_policy.py`.
 
 Panel i stan procesu są dostępne pod https://lemanczyk-it.pl/world-of-tanks-dropy/. Dostęp wymaga osobnego hasła HTTP Basic. Sesja Twitch jest zachowywana w prywatnym katalogu danych.
 
@@ -14,7 +14,7 @@ docker compose logs --tail=80 miner
 docker compose ps
 ```
 
-Wybór nadawcy reaguje na zdarzenia startu, końca i aktualizacji transmisji. Dodatkowy odczyt stanu odbywa się co około 15 sekund, a lista kampanii jest odświeżana co minutę. Kryterium pierwszeństwa obejmuje konto połączone z grą, aktywność kampanii, pozostałe nagrody oraz kwalifikację nadawcy. Kampania jawnie wskazująca kanał może obowiązywać również poza kategorią World of Tanks.
+Wybór nadawcy reaguje na zdarzenia startu, końca i aktualizacji transmisji. Dodatkowy odczyt stanu odbywa się co około 15 sekund, a lista kampanii jest odświeżana co minutę. Kryterium pierwszeństwa obejmuje konto połączone z grą, aktywność kampanii, pozostałe nagrody oraz kwalifikację nadawcy. Kanał musi nadawać w kategorii World of Tanks, bo tylko wtedy Twitch nalicza minuty. Kanał wskazany przez kampanię nie potrzebuje dodatkowo ogólnego znacznika dropów.
 
 ## Źródła i lokalne zmiany
 

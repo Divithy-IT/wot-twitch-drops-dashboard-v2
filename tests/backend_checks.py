@@ -2,7 +2,9 @@ import sys,asyncio
 from types import SimpleNamespace
 from unittest.mock import Mock
 sys.argv[0]='/TwitchDropsMiner/main.py';sys.path.insert(0,'/TwitchDropsMiner')
-from twitch import Twitch,WOT_CHANNEL_ID,DAKILLZOR_CHANNEL_ID
+from twitch import Twitch,WOT_CHANNEL_ID
+from channel_policy import PREFERRED_IDS
+DAKILLZOR_CHANNEL_ID=PREFERRED_IDS[1]
 from channel import Channel
 from utils import Game,AwaitableValue
 from constants import State
@@ -119,3 +121,57 @@ async def test_shutdown_clears_session_state():
     print('Actual shutdown: playback state cannot leak into the next Twitch session')
 
 asyncio.run(test_shutdown_clears_session_state())
+
+
+async def test_campaign_channels():
+    client=Twitch.__new__(Twitch)
+    client.gui=SimpleNamespace(channels=Mock(),tray=Mock(),status=Mock(),print=Mock(),clear_drop=Mock())
+    client.watching_channel=AwaitableValue()
+    client._state=State.IDLE
+    client._state_change=asyncio.Event()
+    game=Game({'id':'27546','name':'World of Tanks'})
+    other_game=Game({'id':'509658','name':'Just Chatting'})
+    client.wanted_games=[game]
+    stream=lambda g=game,drops=True,viewers=1:SimpleNamespace(game=g,drops_enabled=drops,viewers=viewers)
+    official=Channel(client,id=WOT_CHANNEL_ID,login='worldoftanks')
+    client._preferred_channels={WOT_CHANNEL_ID:official}
+    helper=Channel(client,id=900001,login='santahelper')
+    offline=Channel(client,id=900002,login='offlinehelper')
+    official_acl=Channel(client,id=WOT_CHANNEL_ID,login='worldoftanks')
+    open_stream=Channel(client,id=900003,login='anycreator')
+    acl_campaign=SimpleNamespace(game=game,allowed_channels=[official_acl,helper,offline],
+                                 can_earn=lambda c: c.online and c.game==game,can_earn_within=lambda t: True)
+    open_campaign=SimpleNamespace(game=game,allowed_channels=[],
+                                  can_earn=lambda c: c.online and c.game==game,can_earn_within=lambda t: True)
+    client.inventory=[acl_campaign,open_campaign]
+    async def bulk(channels):
+        for ch in channels:
+            if ch.id==900001: ch._stream=stream(drops=False,viewers=50)
+    async def live(g,drops_enabled=True):
+        ch=Channel(client,id=900003,login='anycreator'); ch._stream=stream(viewers=10)
+        off=Channel(client,id=WOT_CHANNEL_ID,login='worldoftanks'); off._stream=stream()
+        return [ch,off]
+    client.bulk_check_online=bulk
+    client.get_live_streams=live
+    found=await client._other_campaign_channels()
+    assert [c.id for c in found]==[900001,900003],found
+    print('Campaign discovery: live listed helpers and drop-enabled streams added, preferred and offline skipped')
+    helper=found[0]
+    assert client.can_watch(helper)
+    print('Listed campaign channel qualifies without the generic drops tag')
+    plain=Channel(client,id=900004,login='nodrops'); plain._stream=stream(drops=False)
+    client.inventory=[open_campaign]
+    assert not client.can_watch(plain)
+    print('Unlisted channel without the drops tag is rejected')
+    client.inventory=[acl_campaign]
+    helper._stream=stream(g=other_game)
+    assert not client.can_watch(helper)
+    print('Listed channel outside the World of Tanks category is rejected')
+    async def failing(channels):
+        from exceptions import MinerException
+        raise MinerException('boom')
+    client.bulk_check_online=failing
+    assert await client._other_campaign_channels()==[]
+    print('Discovery failure leaves preferred channels working')
+
+asyncio.run(test_campaign_channels())

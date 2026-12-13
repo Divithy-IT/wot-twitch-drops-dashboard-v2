@@ -431,7 +431,7 @@ class _AuthState:
 
 
 from channel_policy import (
-    OFFICIAL_ID as WOT_CHANNEL_ID, FALLBACK_ID as DAKILLZOR_CHANNEL_ID,
+    OFFICIAL_ID as WOT_CHANNEL_ID, PREFERRED_CHANNELS, MAX_OTHER_CHANNELS,
     priority as channel_priority, should_switch as channel_should_switch,
 )
 
@@ -737,16 +737,17 @@ class Twitch:
                     self.change_state(State.IDLE)
             elif self._state is State.CHANNELS_FETCH:
                 self.gui.status.update(_("gui", "status", "gathering"))
-                # Keep both candidates even while offline, so stream-up events remain subscribed.
+                # Keep preferred channels even while offline, so stream-up events remain subscribed.
                 if not hasattr(self, "_preferred_channels"):
                     self._preferred_channels = {
-                        WOT_CHANNEL_ID: Channel(self, id=WOT_CHANNEL_ID, login="worldoftanks", display_name="WorldofTanks"),
-                        DAKILLZOR_CHANNEL_ID: Channel(self, id=DAKILLZOR_CHANNEL_ID, login="dakillzor", display_name="Dakillzor"),
+                        channel_id: Channel(self, id=channel_id, login=login, display_name=name)
+                        for channel_id, login, name in PREFERRED_CHANNELS
                     }
                 channels.clear()
                 self.gui.channels.clear()
                 new_channels = set(self._preferred_channels.values())
                 await self.bulk_check_online(new_channels)
+                new_channels.update(await self._other_campaign_channels())
                 # sort them descending by viewers, by priority and by game priority
                 # NOTE: Viewers sort also ensures ONLINE channels are sorted to the top
                 # NOTE: We can drop using the set now, because there's no more channels being added
@@ -926,23 +927,53 @@ class Twitch:
         Determines if the given channel qualifies as a watching candidate.
         """
         # exit early if stream is offline
-        if channel.id not in (WOT_CHANNEL_ID, DAKILLZOR_CHANNEL_ID) or not channel.online:
+        if not channel.online:
             return False
         for campaign in self.inventory:
-            if (
-                campaign.can_earn(channel)
-                and (
-                    # limit watching to the games the user wants
-                    channel.game is not None
-                    and channel.drops_enabled
-                    and channel.game in self.wanted_games
-                    # let the campaign ignore all channel-related checks
-                    or campaign.game.is_special()
-                    or bool(campaign.allowed_channels) and channel in campaign.allowed_channels
-                )
+            # can_earn also requires the stream category to match the campaign's game,
+            # because Twitch credits minutes only while the channel is live in that category
+            if not campaign.can_earn(channel):
+                continue
+            if campaign.game.is_special():
+                return True
+            if channel.game is None or channel.game not in self.wanted_games:
+                continue
+            # A campaign's channel list is authoritative; other channels need the drops tag.
+            if channel.drops_enabled or (
+                campaign.allowed_channels and channel in campaign.allowed_channels
             ):
                 return True
         return False
+
+    async def _other_campaign_channels(self) -> list[Channel]:
+        """
+        Live channels outside the preferred list where a WoT campaign can be progressed:
+        channels named by campaigns, plus drop-enabled streams for campaigns without a list.
+        """
+        preferred = getattr(self, "_preferred_channels", {})
+        next_hour = datetime.now(timezone.utc) + timedelta(hours=1)
+        acl_channels: set[Channel] = set()
+        open_games: set[Game] = set()
+        for campaign in self.inventory:
+            if campaign.game in self.wanted_games and campaign.can_earn_within(next_hour):
+                if campaign.allowed_channels:
+                    acl_channels.update(campaign.allowed_channels)
+                else:
+                    open_games.add(campaign.game)
+        found: set[Channel] = set()
+        try:
+            acl_channels = {ch for ch in acl_channels if ch.id not in preferred}
+            await self.bulk_check_online(acl_channels)
+            found.update(ch for ch in acl_channels if ch.online)
+            for game in open_games:
+                found.update(
+                    ch for ch in await self.get_live_streams(game, drops_enabled=True)
+                    if ch.id not in preferred
+                )
+        except (MinerException, GQLException) as exc:
+            # Preferred channels still work; extra discovery is retried on the next reload.
+            logger.warning("Additional campaign channel discovery failed (%s)", type(exc).__name__)
+        return sorted(found, key=self._viewers_key, reverse=True)[:MAX_OTHER_CHANNELS]
 
     def should_switch(self, channel: Channel) -> bool:
         """

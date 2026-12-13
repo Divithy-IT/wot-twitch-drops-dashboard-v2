@@ -1,10 +1,26 @@
-"""Channel order for the two broadcasters configured by the account owner."""
+"""Channel order: the official WoT broadcast first, then the owner's usual creators,
+then any other channel where an active WoT campaign can be progressed."""
 OFFICIAL_ID = 182560660
-FALLBACK_ID = 25722719
+
+# (id, login, display name), in the owner's order of preference.
+# The official channel carries the most valuable drops and always comes first.
+PREFERRED_CHANNELS = (
+    (OFFICIAL_ID, "worldoftanks", "WorldofTanks"),
+    (25722719, "dakillzor", "Dakillzor"),
+    (62603776, "cyganzor", "cyganzor"),
+    (123584344, "kamileater", "KamilEater"),
+)
+PREFERRED_IDS = tuple(channel_id for channel_id, _, _ in PREFERRED_CHANNELS)
+OTHER_PRIORITY = len(PREFERRED_IDS)
+# Limit of additional campaign channels tracked at once (keeps websocket topics low).
+MAX_OTHER_CHANNELS = 20
 
 
 def priority(channel):
-    return {OFFICIAL_ID: 0, FALLBACK_ID: 1}.get(channel.id, 2**63 - 1)
+    try:
+        return PREFERRED_IDS.index(channel.id)
+    except ValueError:
+        return OTHER_PRIORITY
 
 
 def should_switch(client, candidate):

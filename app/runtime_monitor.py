@@ -3,6 +3,8 @@ import asyncio
 import logging
 import time
 
+from channel_policy import PREFERRED_IDS
+
 logger = logging.getLogger("TwitchDrops")
 
 
@@ -16,12 +18,21 @@ async def monitor(client, bridge):
                 # Polling also recovers a missed websocket notification or an ended stream.
                 from constants import State
                 if client._state in (State.IDLE, State.CHANNEL_SWITCH) and not client._state_change.is_set():
+                    # Only the preferred channels are polled; others rely on websocket events
+                    # and the periodic reload, which keeps the request rate low.
                     for channel in list(client.channels.values()):
-                        await channel.update_stream()
-                candidates = sorted(client.channels.values(), key=client.get_priority)
+                        if channel.id in PREFERRED_IDS:
+                            await channel.update_stream()
+                candidates = sorted(
+                    client.channels.values(),
+                    key=lambda ch: (client.get_priority(ch), -client._viewers_key(ch)),
+                )
                 best = next((channel for channel in candidates if client.can_watch(channel)), None)
                 watching = client.watching_channel.get_with_default(None)
-                if best is not None and (watching is None or watching.id != best.id):
+                if best is not None and (
+                    watching is None
+                    or watching.id != best.id and client.should_switch(best)
+                ):
                     client.watch(best)
                 elif best is None and watching is not None:
                     client.stop_watching()

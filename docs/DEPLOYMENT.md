@@ -30,8 +30,8 @@ Deployer nie instaluje plików spoza kontenera. Plan wypisuje je jako `MANUAL`:
 | --- | --- |
 | `ops/*.service`, `ops/*.timer` | `sudo cp` do `/etc/systemd/system/`, `sudo systemctl daemon-reload` |
 | `deploy/nginx/` | instalacja fragmentu, `sudo nginx -t`, `sudo systemctl reload nginx` |
-| `deploy/bin/wot-drops-v2-deploy` | ponowna instalacja wrappera (krok 4 konfiguracji) |
-| `deploy/sudoers/` | ponowna instalacja sudoers (krok 5 konfiguracji) |
+| `deploy/bin/wot-drops-v2-deploy` | ponowna instalacja wrappera (`deploy/setup-vps.sh` albo krok 3 konfiguracji) |
+| `deploy/sudoers/` | ponowna instalacja sudoers (`deploy/setup-vps.sh` albo krok 4 konfiguracji) |
 
 Skrypty `ops/*.py` są uruchamiane przez systemd bezpośrednio z `/opt`, więc ich zmiany działają od razu po wdrożeniu.
 
@@ -89,7 +89,34 @@ sudo docker compose up -d --no-build miner
 
 ## Jednorazowa konfiguracja VPS
 
-Polecenia wykonuje się na VPS-ie z konta z `sudo`. Kolejność ma znaczenie: wrapper i sudoers muszą istnieć przed pierwszym jobem.
+Całą konfigurację (kroki 1–6) wykonuje jedno polecenie uruchomione **jako root** na VPS-ie (np. po `sudo -i`):
+
+```bash
+cd /opt/wot-twitch-drops-dashboard-v2 && git fetch --no-tags https://github.com/Divithy-IT/wot-twitch-drops-dashboard-v2.git +refs/heads/main:refs/remotes/origin/main && git show refs/remotes/origin/main:deploy/setup-vps.sh | bash
+```
+
+Skrypt `deploy/setup-vps.sh`:
+
+- sprawdza ustawienie z kroku 0 przez `gh` na koncie `mlemanczyk` i tylko ostrzega, jeśli jest inne,
+- zatrzymuje się na pierwszym błędzie z komunikatem `BŁĄD (<krok>)` i wskazówką `Co zrobić`,
+- jest idempotentny: istniejące konto, zarejestrowany runner, zainstalowana i działająca usługa oraz aktualny wrapper i sudoers są pomijane,
+- token rejestracyjny pobiera przez `gh api` na koncie `mlemanczyk`. Jeśli to się nie uda, prosi o wpisanie tokenu z terminala. Tokena nie wypisuje ani nie zapisuje,
+- pobiera runner v2.339.0 i sprawdza jego sumę SHA-256,
+- instaluje wrapper i sudoers z `origin/main` (sudoers po `visudo -cf`), zanim runner zacznie przyjmować joby,
+- kończy planem wdrożenia (`PLAN_OK`) i podsumowaniem `SETUP_OK`. **Nie uruchamia wdrożenia** (krok 7).
+
+Przy sukcesie ostatnie linie wyglądają tak:
+
+```text
+== Podsumowanie
+  ZROBIONO   konto github-runner-wot z katalogiem /opt/actions-runner-wot-drops
+  …
+  PLAN_OK changed=<liczba> manual=<liczba>
+
+SETUP_OK - konfiguracja VPS zakończona. Wdrożenie NIE zostało uruchomione.
+```
+
+Poniższe kroki ręczne opisują to samo i służą jako zapas, gdy skrypt nie może zostać użyty. Polecenia wykonuje się na VPS-ie z konta z `sudo`. Kolejność ma znaczenie: wrapper i sudoers muszą istnieć, zanim runner zacznie przyjmować joby.
 
 **Zanim zaczniesz:** ten kod musi być już na `main`, bo krok 6 pobiera deployer z `origin/main`. Po pierwszym pushu workflow `Deploy` zakolejkuje się i będzie czekał na runnera. Anuluj go w zakładce Actions i uruchom ponownie w kroku 7.
 
@@ -124,9 +151,33 @@ sudo chmod 750 /opt/actions-runner-wot-drops
 id github-runner-wot
 ```
 
-Konto nie może należeć do grup `sudo` ani `docker`. Członkostwo w grupie `docker` daje uprawnienia roota. Jedyne uprawnienie roota nadaje plik sudoers z kroku 5.
+Konto nie może należeć do grup `sudo` ani `docker`. Członkostwo w grupie `docker` daje uprawnienia roota. Jedyne uprawnienie roota nadaje plik sudoers z kroku 4.
 
-### 3. Instalacja runnera
+### 3. Wrapper
+
+```bash
+cd /opt/wot-twitch-drops-dashboard-v2
+sudo git show refs/remotes/origin/main:deploy/bin/wot-drops-v2-deploy | sudo install -m 0755 -o root -g root /dev/stdin /usr/local/sbin/wot-drops-v2-deploy
+sudo head -20 /usr/local/sbin/wot-drops-v2-deploy
+```
+
+Wrapper ma stałe ścieżki i nie przyjmuje innych argumentów niż `--plan`. Jego zmiany w repozytorium wymagają ponownego wykonania tego kroku. Plan wdrożenia oznacza je jako `MANUAL`.
+
+### 4. Sudoers
+
+```bash
+cd /opt/wot-twitch-drops-dashboard-v2
+sudo git show refs/remotes/origin/main:deploy/sudoers/54-wot-drops-v2-deploy | sudo tee /root/54-wot-drops-v2-deploy >/dev/null
+sudo visudo -cf /root/54-wot-drops-v2-deploy
+sudo install -m 0440 -o root -g root /root/54-wot-drops-v2-deploy /etc/sudoers.d/54-wot-drops-v2-deploy
+sudo rm /root/54-wot-drops-v2-deploy
+sudo visudo -c
+sudo -u github-runner-wot sudo -n -l
+```
+
+Ostatnie polecenie powinno pokazać dokładnie dwa wpisy: `wot-drops-v2-deploy ""` i `wot-drops-v2-deploy --plan`.
+
+### 5. Instalacja runnera
 
 ```bash
 sudo -u github-runner-wot bash
@@ -155,30 +206,6 @@ sudo ./svc.sh status
 
 Runner powinien pojawić się jako **Idle** w Settings → Actions → Runners.
 
-### 4. Wrapper
-
-```bash
-cd /opt/wot-twitch-drops-dashboard-v2
-sudo git show refs/remotes/origin/main:deploy/bin/wot-drops-v2-deploy | sudo install -m 0755 -o root -g root /dev/stdin /usr/local/sbin/wot-drops-v2-deploy
-sudo head -20 /usr/local/sbin/wot-drops-v2-deploy
-```
-
-Wrapper ma stałe ścieżki i nie przyjmuje innych argumentów niż `--plan`. Jego zmiany w repozytorium wymagają ponownego wykonania tego kroku. Plan wdrożenia oznacza je jako `MANUAL`.
-
-### 5. Sudoers
-
-```bash
-cd /opt/wot-twitch-drops-dashboard-v2
-sudo git show refs/remotes/origin/main:deploy/sudoers/54-wot-drops-v2-deploy | sudo tee /root/54-wot-drops-v2-deploy >/dev/null
-sudo visudo -cf /root/54-wot-drops-v2-deploy
-sudo install -m 0440 -o root -g root /root/54-wot-drops-v2-deploy /etc/sudoers.d/54-wot-drops-v2-deploy
-sudo rm /root/54-wot-drops-v2-deploy
-sudo visudo -c
-sudo -u github-runner-wot sudo -n -l
-```
-
-Ostatnie polecenie powinno pokazać dokładnie dwa wpisy: `wot-drops-v2-deploy ""` i `wot-drops-v2-deploy --plan`.
-
 ### 6. Plan przed pierwszym automatem
 
 Checkout runnera powstanie dopiero przy pierwszym jobie, dlatego pierwszy plan uruchamia się bezpośrednio:
@@ -190,7 +217,7 @@ sudo python3 -I /run/wot-drops-v2-deploy-plan.py --target refs/remotes/origin/ma
 sudo rm /run/wot-drops-v2-deploy-plan.py
 ```
 
-Sprawdź: `current` to commit działający dziś na produkcji, linie `CHANGE` obejmują zmiany od tego commita, a `PLAN_OK` kończy wydruk. Linie `MANUAL` dla `deploy/bin/` i `deploy/sudoers/` są przy pierwszym uruchomieniu spodziewane, bo kroki 4–5 zostały już wykonane.
+Sprawdź: `current` to commit działający dziś na produkcji, linie `CHANGE` obejmują zmiany od tego commita, a `PLAN_OK` kończy wydruk. Linie `MANUAL` dla `deploy/bin/` i `deploy/sudoers/` są przy pierwszym uruchomieniu spodziewane, bo kroki 3–4 zostały już wykonane.
 
 ### 7. Pierwszy przebieg automatu
 
@@ -264,4 +291,4 @@ Czynności naprawcze obejmowały przywrócenie działania aplikacji po awarii X1
 
 ## English
 
-A push to `main` that passes the `Check` workflow triggers `Deploy` on a self-hosted runner (label `lemanczyk-vps`, dedicated account `github-runner-wot`). The runner calls `sudo /usr/local/sbin/wot-drops-v2-deploy`. The root wrapper reads only the commit SHA from the runner's checkout. It fetches `main` from GitHub into the root-owned `/opt/wot-twitch-drops-dashboard-v2`, requires the commit to be on `origin/main`, and runs `deploy/deploy.py` taken from that commit. The deployer fast-forwards the checkout and builds the image while the old container keeps running. It then stops the miner, backs up `data/config` to `backups/deploy/`, starts the new container and waits up to 300 s for `http://127.0.0.1:8769/health`. On any failure it resets the checkout, re-tags the previous image and starts it again without rebuilding. Preferred rollback is `git revert` on `main`. The emergency path uses the `:previous` image tag. One-time VPS setup (runner, wrapper, sudoers, fork-PR approval) is described above.
+A push to `main` that passes the `Check` workflow triggers `Deploy` on a self-hosted runner (label `lemanczyk-vps`, dedicated account `github-runner-wot`). The runner calls `sudo /usr/local/sbin/wot-drops-v2-deploy`. The root wrapper reads only the commit SHA from the runner's checkout. It fetches `main` from GitHub into the root-owned `/opt/wot-twitch-drops-dashboard-v2`, requires the commit to be on `origin/main`, and runs `deploy/deploy.py` taken from that commit. The deployer fast-forwards the checkout and builds the image while the old container keeps running. It then stops the miner, backs up `data/config` to `backups/deploy/`, starts the new container and waits up to 300 s for `http://127.0.0.1:8769/health`. On any failure it resets the checkout, re-tags the previous image and starts it again without rebuilding. Preferred rollback is `git revert` on `main`. The emergency path uses the `:previous` image tag. One-time VPS setup (runner, wrapper, sudoers, fork-PR approval check) is done by `deploy/setup-vps.sh`, piped from `origin/main` into `bash` as root; it is idempotent, ends with a deployment plan and does not deploy. The manual steps above remain as a fallback.

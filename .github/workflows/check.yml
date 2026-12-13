@@ -12,7 +12,10 @@ jobs:
           python-version: '3.11'
       - run: python -m unittest discover -s tests -v
       - run: python -m compileall -q app vendor/twitchdropsminer deploy
-      - run: bash -n scripts/init.sh scripts/backup.sh deploy/bin/wot-drops-v2-deploy
+      - run: bash -n scripts/init.sh scripts/backup.sh deploy/bin/wot-drops-v2-deploy deploy/setup-vps.sh
+      - run: |
+          command -v shellcheck || sudo apt-get install -y shellcheck
+          shellcheck -S warning deploy/bin/wot-drops-v2-deploy deploy/setup-vps.sh
       - run: docker compose config --quiet
       - run: docker build -t wot-backend-check .
       - run: docker run --rm --entrypoint /opt/miner-env/bin/python -v "${{ github.workspace }}/tests:/checks:ro" wot-backend-check /checks/backend_checks.py
